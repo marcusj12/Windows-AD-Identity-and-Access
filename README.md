@@ -111,6 +111,8 @@ corp.marc.com
         ├── OU=Finance
         └── OU=Sales
 ```
+****Why it matters:** OUs are the targets Group Policy links to (Phase 6) and the unit you delegate control over. A departmental tree is what lets me apply "this rule to Finance, not IT" later.**
+
 #### Create a users.csv file
 <img width="1095" height="666" alt="UserNameCsv4 2" src="https://github.com/user-attachments/assets/5b514a92-86f1-4174-a858-52e3ae5daeda" />
 
@@ -167,6 +169,168 @@ I want to come out of this able to explain, not just click:
 The through-line I'm chasing: **identity, authentication, and authorization are three different things**, and this lab is where I'm learning to feel the difference instead of reciting it.
 
 Planned build: join a client to the domain → enforce password/lockout policy via Group Policy → harden the workstation → stand up a file server with department-restricted permissions → trace how a login actually resolves to access.
+
+
+# Phase 5 — Join a Client to the Domain
+
+**Goal:** take a standalone Windows client and make it part of `corp.marc.com`, so a domain account can sign in on it. This is the first moment the whole build proves itself.
+
+**What "joining a domain" actually means:** the standalone client only knows its own local accounts. Joining hands control to the DC — afterward any domain account can log in, and the machine obeys domain policy. That's centralized management in one sentence.
+
+### 5.1 — Client prep
+Second VM (Windows 10/11) on the **same** Host-Only / Internal network as the server — **not NAT**.
+
+> **Watch out:** client on NAT + server on Host-Only = they can't see each other, and the join fails with "domain not found." Same network is non-negotiable — the single most common mistake in this phase.
+
+### 5.2 — Confirm the client can reach the DC
+```cmd
+ipconfig /all          :: 'DNS Servers' must show 192.168.163.133
+ping 192.168.163.133
+nslookup corp.marc.com
+```
+
+**Why:** a domain join works by the client looking up special DNS records to find the DC. If its DNS isn't pointed at the server, it has no way to find the domain — this DNS setting is what makes or breaks the join.
+
+### 5.3 — Join
+```powershell
+Add-Computer -DomainName corp.marc.com -Restart
+```
+(Or GUI: System → Rename this PC (advanced) → Change → Member of Domain → `corp.marc.com` → authenticate as `CORP\Administrator`.)
+
+**Why credentials are required:** joining creates a *computer account* in AD — a privileged change to the directory — so the DC demands proof you're allowed to make it. Same "default to no" posture as DHCP authorization in Part 1.
+
+### 5.4 — Log in as a domain user, then move the object
+Logged in as a created account (`CORP\<user>`) — forced a password change on first login. Then, on the server, moved the computer object out of the default `Computers` container into **Workstations**:
+
+```powershell
+Get-ADComputer -Filter * | Select Name, DistinguishedName
+```
+
+**Why the move matters:** the Phase 6 GPOs are linked to the *Workstations* OU. A machine left in the default `Computers` container receives none of them. Moving it is what puts it under management — and it's why the Phase 4 OU structure mattered.
+
+**Screenshots:**
+- [ ] Client `ipconfig /all` showing DNS = 192.168.163.133
+- [ ] "Welcome to the corp.marc.com domain"
+- [ ] Successful domain-user login
+- [ ] Computer object in the Workstations OU
+
+---
+
+## Phase 6 — Group Policy (Centralized Rules)
+
+**Goal:** enforce rules across users and computers from one place. This is where "access management" becomes concrete.
+
+**What a GPO is:** a bundle of settings you author once and *link* to an OU. Every user/computer inside that OU automatically receives them. Change the GPO, and the change flows to everyone linked. One edit, enforced everywhere.
+
+### 6.1 — Password & lockout policy (authentication)
+Edited **Default Domain Policy** → Computer Configuration → Policies → Windows Settings → Security Settings → Account Policies:
+
+| Setting | Value |
+|---|---|
+| Minimum password length | 12 |
+| Password must meet complexity requirements | Enabled |
+| Account lockout threshold | 5 invalid attempts |
+| Account lockout duration | 15 minutes |
+
+**Why:** length and complexity make passwords hard to guess; lockout stops brute-forcing thousands of attempts. Set at the domain level, it applies to *every* account at once — the essence of centralized policy, and a control in every security framework.
+
+### 6.2 — Workstation hardening
+New GPO **`SEC - Workstation Hardening`**, linked to the **Workstations** OU:
+- Screen-saver timeout 600s + password-protect on resume (auto-lock)
+- Interactive-logon legal banner (message text/title)
+
+**Why:** an auto-locking screen closes a real physical-security gap (unattended logged-in machine); the banner establishes legal notice. Linking to Workstations and *not* Servers is deliberate scoping — servers shouldn't auto-lock like desktops.
+
+### 6.3 — Scoping demonstration
+GPO **`USR - Restrict Control Panel`** linked to **Finance** and **Sales** — but **not IT**:
+- User Configuration → Administrative Templates → Control Panel → "Prohibit access to Control Panel and PC settings"
+
+Tested: Finance user → Control Panel blocked. IT user → Control Panel works.
+
+**Why this is the point:** policy applies based on *where an object lives in the OU tree*. IT is untouched because it isn't in a linked OU. Being able to show "this rule hit these users and not those" is exactly the access-control reasoning that matters.
+
+### 6.4 — Apply & prove
+```cmd
+gpupdate /force     :: refresh immediately instead of waiting
+gpresult /r         :: show exactly which policies applied to this user
+```
+
+**Screenshots:**
+- [ ] Password/lockout settings in Default Domain Policy
+- [ ] Hardening GPO linked to Workstations OU
+- [ ] Control Panel blocked (Finance) vs working (IT)
+- [ ] `gpresult /r` output
+
+---
+
+## Phase 7 — File Server & Permissions (Authorization)
+
+**Goal:** shared folders where each department reaches only its own files. Authorization in its purest form — not *who* you are, but *what* you're allowed to touch.
+
+**The distinction this phase is built around:** logging in proves *who you are* (**authentication**). Permissions decide *what you can then open* (**authorization**). A Finance user and a Sales user both authenticate fine — the file system authorizes them differently. Two separate steps.
+
+### 7.1 — Folders
+`C:\Shares\` containing `Finance`, `Sales`, `IT`.
+
+### 7.2 — Share layer (broad)
+Each folder → Advanced Sharing → Share this folder → **Authenticated Users = Full Control**.
+
+**Why full?** Two permission layers exist: Share (network) and NTFS (file system). The professional convention is to leave *share* open and do the real gatekeeping at *NTFS*, which is more granular and also governs local access. **Classic interview question — when both apply, the most restrictive wins.**
+
+### 7.3 — NTFS layer (the real gatekeeping)
+On the Finance folder → Security → Advanced:
+- Disable inheritance → convert to explicit
+- Remove `Users` (everyone); keep `Administrators` and `SYSTEM`
+- Add **`GG_Finance` → Modify**
+
+Repeated for Sales and IT with their matching groups.
+
+**Why:** this is **least privilege** — each group gets only what it needs. Because access is assigned to the *group*, onboarding a new hire is automatic: add them to `GG_Finance` and they inherit access. That's why groups, not users, are the unit of access control.
+
+### 7.4 — Access-Based Enumeration & the proof test
+Enabled ABE (Server Manager → File and Storage Services → Shares → share Properties → Settings) so users don't even *see* folders they can't open.
+
+**The test that proves the whole project:**
+- Sales user → open Finance share → **Access Denied**
+- Sales user → open Sales share → **works**
+
+A user I created, authenticated by policies I set, correctly authorized to some files and blocked from others. Identity, authentication, and authorization working together.
+
+**Screenshots:**
+- [ ] `C:\Shares` folder structure
+- [ ] NTFS Security tab showing `GG_Finance` / Modify, inheritance removed
+- [ ] ABE enabled
+- [ ] Access Denied (wrong dept) vs success (own dept)
+
+---
+
+## Still studying: how credentials actually flow
+
+The one thing this lab *demonstrates* but doesn't fully *explain* is what happens in the seconds between typing a password and getting access. My next study goal is to trace it end to end:
+
+- **Kerberos** as the default AD authentication protocol — the AS-REQ / TGT / service-ticket exchange
+- Why a **ticket** (not a re-sent password) is what proves identity to each service
+- How the groups from Phase 4 land in the token that Phase 7's NTFS ACLs are checked against — the concrete link between "who you are" and "what you can touch"
+
+This is the conceptual layer under everything above: the lab builds the machinery, and this is me learning to narrate what the machinery is doing.
+
+---
+
+## Reference — environment
+
+| Setting | Value |
+|---|---|
+| Domain (FQDN) | corp.marc.com |
+| Domain (NetBIOS) | CORP |
+| Domain Controller | NB-DC01 |
+| DC IP (static) | 192.168.163.133 |
+| Subnet | 192.168.163.0/24 |
+| Gateway | 192.168.163.2 |
+| DHCP scope | 192.168.163.100–200 |
+
+
+
+
 
 ---
 
