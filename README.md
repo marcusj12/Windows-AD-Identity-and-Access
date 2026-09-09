@@ -224,7 +224,7 @@ Get-ADComputer -Filter * | Select Name, DistinguishedName
 
 ## Phase 6 — Group Policy (Centralized Rules)
 
-**Goal:** enforce rules across users and computers from one place. This is where "access management" becomes concrete.
+**Goal:** Enforce rules across users and computers from one place. This is where "access management" becomes concrete.
 
 **What a GPO is:** a bundle of settings you author once and *link* to an OU. Every user/computer inside that OU automatically receives them. Change the GPO, and the change flows to everyone linked. One edit, enforced everywhere.
 
@@ -238,6 +238,11 @@ Edited **Default Domain Policy** → Computer Configuration → Policies → Win
 | Account lockout threshold | 5 invalid attempts |
 | Account lockout duration | 15 minutes |
 
+
+<img width="584" height="432" alt="Screenshot 2026-08-31 at 6 35 23 PM" src="https://github.com/user-attachments/assets/bbc986a9-705e-411a-ad4b-24e345bbd26b" />
+
+<img width="507" height="311" alt="Screenshot 2026-08-31 at 6 41 02 PM" src="https://github.com/user-attachments/assets/c76f6116-0c63-4774-8a68-a2669deb7305" />
+
 **Why:** length and complexity make passwords hard to guess; lockout stops brute-forcing thousands of attempts. Set at the domain level, it applies to *every* account at once — the essence of centralized policy, and a control in every security framework.
 
 ### 6.2 — Workstation hardening
@@ -247,6 +252,13 @@ New GPO **`SEC - Workstation Hardening`**, linked to the **Workstations** OU:
 
 **Why:** an auto-locking screen closes a real physical-security gap (unattended logged-in machine); the banner establishes legal notice. Linking to Workstations and *not* Servers is deliberate scoping — servers shouldn't auto-lock like desktops.
 
+<img width="490" height="288" alt="Screenshot 2026-08-31 at 6 57 10 PM" src="https://github.com/user-attachments/assets/f58f13c2-ff73-4d8f-b0f7-d88e89809de0" />
+
+<img width="599" height="427" alt="Screenshot 2026-08-31 at 7 02 32 PM" src="https://github.com/user-attachments/assets/443b266b-bafc-4baf-9c33-9e19fcd437c5" />
+
+<img width="572" height="372" alt="Screenshot 2026-08-31 at 7 23 12 PM" src="https://github.com/user-attachments/assets/22e5f5d7-8869-498a-bac9-99afe928b55e" />
+
+
 ### 6.3 — Scoping demonstration
 GPO **`USR - Restrict Control Panel`** linked to **Finance** and **Sales** — but **not IT**:
 - User Configuration → Administrative Templates → Control Panel → "Prohibit access to Control Panel and PC settings"
@@ -254,6 +266,16 @@ GPO **`USR - Restrict Control Panel`** linked to **Finance** and **Sales** — b
 Tested: Finance user → Control Panel blocked. IT user → Control Panel works.
 
 **Why this is the point:** policy applies based on *where an object lives in the OU tree*. IT is untouched because it isn't in a linked OU. Being able to show "this rule hit these users and not those" is exactly the access-control reasoning that matters.
+
+<img width="1010" height="687" alt="Screenshot 2026-09-07 at 6 32 10 PM" src="https://github.com/user-attachments/assets/7a3d4e5c-c882-4b42-80a1-62ee113b695b" />
+
+<img width="1139" height="859" alt="Screenshot 2026-09-07 at 6 32 46 PM" src="https://github.com/user-attachments/assets/2c24480a-fc11-442d-bd95-5cc7adf29982" />
+
+<img width="1175" height="891" alt="Screenshot 2026-09-07 at 6 58 34 PM" src="https://github.com/user-attachments/assets/fbb6783d-032a-431c-acc3-e11c98b7bd84" />
+
+<img width="786" height="574" alt="Screenshot 2026-09-07 at 7 02 14 PM" src="https://github.com/user-attachments/assets/226aafef-6401-4bd5-8630-5b6e62f61f5c" />
+
+<img width="825" height="598" alt="Screenshot 2026-09-07 at 7 02 24 PM" src="https://github.com/user-attachments/assets/bd2ee57b-fa58-453c-bba0-21e92944c90c" />
 
 ### 6.4 — Apply & prove
 ```cmd
@@ -283,6 +305,9 @@ Each folder → Advanced Sharing → Share this folder → **Authenticated Users
 
 **Why full?** Two permission layers exist: Share (network) and NTFS (file system). The professional convention is to leave *share* open and do the real gatekeeping at *NTFS*, which is more granular and also governs local access. **Classic interview question — when both apply, the most restrictive wins.**
 
+<img width="1258" height="881" alt="Screenshot 2026-09-07 at 7 35 59 PM" src="https://github.com/user-attachments/assets/98e7356a-0d1a-446f-a328-58390271e9e0" />
+
+
 ### 7.3 — NTFS layer (the real gatekeeping)
 On the Finance folder → Security → Advanced:
 - Disable inheritance → convert to explicit
@@ -293,8 +318,24 @@ Repeated for Sales and IT with their matching groups.
 
 **Why:** this is **least privilege** — each group gets only what it needs. Because access is assigned to the *group*, onboarding a new hire is automatic: add them to `GG_Finance` and they inherit access. That's why groups, not users, are the unit of access control.
 
+
+<img width="1190" height="904" alt="Screenshot 2026-09-07 at 7 49 22 PM" src="https://github.com/user-attachments/assets/35462175-a59b-4a7b-8445-b935462d4885" />
+
+<img width="1180" height="848" alt="Screenshot 2026-09-07 at 7 43 53 PM" src="https://github.com/user-attachments/assets/fa6c02c9-2623-4be6-8416-6c77d193f196" />
+
+<img width="1258" height="881" alt="Screenshot 2026-09-07 at 7 35 59 PM" src="https://github.com/user-attachments/assets/96443608-de41-4c1a-a328-1a1d6c1622ae" />
+
+
 ### 7.4 — Access-Based Enumeration & the proof test
 Enabled ABE (Server Manager → File and Storage Services → Shares → share Properties → Settings) so users don't even *see* folders they can't open.
+
+
+<img width="1215" height="944" alt="Screenshot 2026-09-07 at 7 57 13 PM" src="https://github.com/user-attachments/assets/275cc560-8a17-4429-87cd-04cf3574ac8a" />
+
+<img width="1159" height="878" alt="Screenshot 2026-09-07 at 7 56 50 PM" src="https://github.com/user-attachments/assets/ec745296-6e40-44ba-aa95-ec72f29e0f7e" />
+
+<img width="1179" height="867" alt="Screenshot 2026-09-07 at 7 52 36 PM" src="https://github.com/user-attachments/assets/a3cb1896-b5d1-4b9b-8d95-e918365c9a30" />
+
 
 **The test that proves the whole project:**
 - Sales user → open Finance share → **Access Denied**
@@ -302,11 +343,7 @@ Enabled ABE (Server Manager → File and Storage Services → Shares → share P
 
 A user I created, authenticated by policies I set, correctly authorized to some files and blocked from others. Identity, authentication, and authorization working together.
 
-**Screenshots:**
-- [ ] `C:\Shares` folder structure
-- [ ] NTFS Security tab showing `GG_Finance` / Modify, inheritance removed
-- [ ] ABE enabled
-- [ ] Access Denied (wrong dept) vs success (own dept)
+
 
 ---
 
