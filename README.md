@@ -182,6 +182,8 @@ Second VM (Windows 10/11) on the **same** Host-Only / Internal network as the se
 
 > **Watch out:** client on NAT + server on Host-Only = they can't see each other, and the join fails with "domain not found." Same network is non-negotiable — the single most common mistake in this phase.
 
+<img width="1294" height="969" alt="Screenshot 2026-08-11 at 11 13 58 PM" src="https://github.com/user-attachments/assets/ff7cea07-02c1-41a2-acfa-54e8b369ac65" />
+
 ### 5.2 — Confirm the client can reach the DC
 ```cmd
 ipconfig /all          :: 'DNS Servers' must show 192.168.163.133
@@ -190,6 +192,8 @@ nslookup corp.marc.com
 ```
 
 **Why:** a domain join works by the client looking up special DNS records to find the DC. If its DNS isn't pointed at the server, it has no way to find the domain — this DNS setting is what makes or breaks the join.
+
+<img width="732" height="808" alt="Screenshot 2026-08-31 at 3 19 47 PM" src="https://github.com/user-attachments/assets/062a9bdd-8c43-4cc6-8ece-24449f004617" />
 
 ### 5.3 — Join
 ```powershell
@@ -202,17 +206,19 @@ Add-Computer -DomainName corp.marc.com -Restart
 ### 5.4 — Log in as a domain user, then move the object
 Logged in as a created account (`CORP\<user>`) — forced a password change on first login. Then, on the server, moved the computer object out of the default `Computers` container into **Workstations**:
 
+<img width="711" height="462" alt="Screenshot 2026-08-31 at 5 01 10 PM" src="https://github.com/user-attachments/assets/294b010e-d128-4d60-a91f-1e4cbed4cb7d" />
+
+<img width="699" height="459" alt="Screenshot 2026-08-31 at 5 01 29 PM" src="https://github.com/user-attachments/assets/ecf06363-c278-4d2b-a4fe-9067ca45eaa8" />
+
 ```powershell
 Get-ADComputer -Filter * | Select Name, DistinguishedName
 ```
 
+<img width="487" height="177" alt="Screenshot 2026-08-31 at 5 12 28 PM" src="https://github.com/user-attachments/assets/592edfed-d351-400b-a1f2-72f01faa7e9f" />
+
+
 **Why the move matters:** the Phase 6 GPOs are linked to the *Workstations* OU. A machine left in the default `Computers` container receives none of them. Moving it is what puts it under management — and it's why the Phase 4 OU structure mattered.
 
-**Screenshots:**
-- [ ] Client `ipconfig /all` showing DNS = 192.168.163.133
-- [ ] "Welcome to the corp.marc.com domain"
-- [ ] Successful domain-user login
-- [ ] Computer object in the Workstations OU
 
 ---
 
