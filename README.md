@@ -123,7 +123,7 @@ corp.marc.com
 
 <img width="1180" height="707" alt="CorpOrg Tree4 1 2" src="https://github.com/user-attachments/assets/522033bb-eb30-463c-84dc-4bb0bfa5b381" />
 
-#### Python Script to import users from user.csv, build a Username, create a account and account password parameters:
+#### Powershell Script to import users from user.csv, build a Username, create a account and account password parameters:
 *Why: Creating 15+  users by hand takes an hour of clicking; this script does it in seconds and never makes a naming mistake. “Automated user provisioning from CSV with PowerShell”*
 
 <img width="1339" height="990" alt="Screenshot 2026-08-11 at 8 53 15 PM" src="https://github.com/user-attachments/assets/28125c79-b49b-4fe0-ae98-a7c45d30ca18" />
@@ -132,7 +132,7 @@ corp.marc.com
 
 <img width="1278" height="722" alt="ADUserCheck4 2 2" src="https://github.com/user-attachments/assets/275084a3-e834-4042-b70f-5bd280e68c06" />
 
-#### Python Automation Script for adding user to Security Groups:
+#### Powershell Automation Script for adding user to Security Groups:
 
 <img width="1096" height="790" alt="CreateSecGroupScript4 3" src="https://github.com/user-attachments/assets/87309693-6166-4ecd-9ec7-291b56e1c638" />
 
